@@ -420,6 +420,27 @@ input[type=range]{accent-color:#a78bfa}
 .tbar .bb.stop{min-width:130px}
 @media(max-width:1000px){.tbar .master{width:220px}}
 @media(min-width:641px) and (max-width:860px){.tbar .master{order:4;flex:1 1 100%;width:auto}.tbar #now{order:6}}
+/* ===== Design v3.1: klarer – kein Grauschleier. Dunkles Glas statt milchig-weißem, Kacheln satter & deckend ===== */
+:root{--glass:rgba(16,20,34,.55);--line:rgba(255,255,255,.09)}
+body{background:
+  radial-gradient(55vw 45vh at 6% -5%,rgba(139,92,246,.22),transparent 70%),
+  radial-gradient(50vw 50vh at 102% 18%,rgba(56,189,248,.14),transparent 70%),
+  radial-gradient(55vw 50vh at 88% 108%,rgba(244,114,182,.14),transparent 70%),
+  linear-gradient(160deg,#0d1122,#080a13 55%,#0e0b1a);background-attachment:fixed}
+.top,.side,.sec,.tbar,.editbar{background:var(--glass);border-color:var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 12px 30px -16px rgba(0,0,0,.7)}
+.sec h2{background:linear-gradient(90deg,color-mix(in oklab,var(--c) 30%,transparent),transparent 65%);border-bottom-color:rgba(255,255,255,.05)}
+.pad{border:1px solid color-mix(in oklab,var(--c) 40%,rgba(255,255,255,.35));
+  background:var(--c);
+  background:linear-gradient(180deg,rgba(255,255,255,.20),rgba(255,255,255,0) 34%),
+    linear-gradient(135deg,color-mix(in oklab,var(--c) 78%,#fff),color-mix(in oklab,var(--c) 88%,#e9d5ff));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 10px 22px -14px color-mix(in oklab,var(--c) 70%,#000)}
+.pad .nm{text-shadow:0 1px 3px rgba(0,0,0,.28)}
+.pad .meta{color:rgba(255,255,255,.92)}
+.side .tab.sel{background:linear-gradient(135deg,color-mix(in oklab,var(--c) 55%,transparent),color-mix(in oklab,var(--c) 25%,transparent))}
+.tbar #now .idle,.chip{background:rgba(255,255,255,.05)}
+.btn,.menub,.sidetg,.ib,.seg button{background:rgba(255,255,255,.06)}
+
+#bMic{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 </style>
 </head>
 <body>
@@ -472,7 +493,7 @@ input[type=range]{accent-color:#a78bfa}
 {
 const COLORS=['#14b8a6','#0d9488','#22c55e','#10b981','#84cc16','#eab308','#f97316','#ef4444','#ec4899','#a855f7','#6366f1','#3b82f6','#0ea5e9','#64748b'];
 function hue(hex,d){let r=parseInt(hex.slice(1,3),16)/255,g=parseInt(hex.slice(3,5),16)/255,b=parseInt(hex.slice(5,7),16)/255;const mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2;let H=0,s=0;if(mx!==mn){const e=mx-mn;s=l>.5?e/(2-mx-mn):e/(mx+mn);H=mx===r?(g-b)/e+(g<b?6:0):mx===g?(b-r)/e+2:(r-g)/e+4;H*=60}H=(H+d+360)%360;const f=n=>{const k=(n+H/30)%12,a=s*Math.min(l,1-l);return Math.round((l-a*Math.max(-1,Math.min(k-3,9-k,1)))*255).toString(16).padStart(2,'0')};return '#'+f(0)+f(8)+f(4)}
-const VER='2026-12-08c';
+const VER='2026-12-08e';
 const uid=()=>Math.random().toString(36).slice(2,10);
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -741,8 +762,10 @@ const stopAll=()=>{if(PEND.size){for(const k of PEND.keys())lg(k,'Laden abgebroc
 
 /* Sprecher-Taste */
 let ducked=false;
-function duck(on){if(on===ducked)return;ducked=on;const t=ctx.currentTime,lv=Math.max(.02,(S.settings.duck??20)/100);
-  duckG.gain.cancelScheduledValues(t);duckG.gain.setValueAtTime(duckG.gain.value,t);duckG.gain.linearRampToValueAtTime(on?lv:1,t+(on?.25:.9));
+const duckLv=()=>Math.max(.01,(S.settings.duck??20)/100);
+function duckSet(g,dur){const t=ctx.currentTime;duckG.gain.cancelScheduledValues(t);duckG.gain.setValueAtTime(duckG.gain.value,t);duckG.gain.linearRampToValueAtTime(g,t+Math.max(.02,dur))}
+function duck(on){if(on===ducked)return;ducked=on;lg('iPad',on?'Sprecher an – Musik auf '+(S.settings.duck??20)+' %':'Sprecher aus');
+  duckSet(on?duckLv():1,on?(S.settings.duckIn??.3):(S.settings.duckOut??1));
   const b=document.getElementById('bMic');if(b){b.classList.toggle('on',on);b.textContent=on?'Sprecher AN':'Sprecher'}}
 
 /* Protokoll: warum ein Sound gestartet/beendet wurde – für die Fehlersuche (Einstellungen → Diagnose) */
@@ -898,9 +921,14 @@ function openSet(){const s=S.settings;
    ${slider('sFa','„Alle ausblenden“ Dauer',s.fadeAll,.5,8,.5,' s')}
    ${slider('sGuard','Schutz gegen Doppeltippen',s.guard??800,0,2000,100,' ms')}
    <label class="chk"><input type="checkbox" id="sNorm" ${s.norm!==false?'checked':''}> Lautstärke aller Sounds automatisch angleichen</label>
-   ${slider('sDuck','Sprecher-Taste senkt Musik auf',s.duck??20,5,60,5,' %')}
-   <label class="fld"><span>Sprecher-Taste</span><select id="sDm"><option value="hold" ${s.duckMode!=='toggle'?'selected':''}>Gedrückt halten</option><option value="toggle" ${s.duckMode==='toggle'?'selected':''}>Antippen = an / aus</option></select></label>
    ${slider('sCols','Pads pro Reihe (iPad quer)',s.cols,3,8,1,'')}
+  </div></details>
+  <details><summary>Sprecher-Taste</summary><div class="in"><p class="hint">Senkt die laufende Musik ab, solange der Hallensprecher redet. Regler bewegen, während die Taste an ist – du hörst die Änderung sofort.</p>
+   ${slider('sDuck','Musik-Lautstärke beim Sprechen',s.duck??20,0,80,5,' %')}
+   <label class="fld"><span>Bedienung</span><select id="sDm"><option value="toggle" ${s.duckMode!=='hold'?'selected':''}>Antippen = an / aus</option><option value="hold" ${s.duckMode==='hold'?'selected':''}>Gedrückt halten</option></select></label>
+   ${slider('sDuckIn','Absenken in',s.duckIn??.3,.1,2,.1,' s')}
+   ${slider('sDuckOut','Zurück auf volle Lautstärke in',s.duckOut??1,.2,4,.2,' s')}
+   <div class="acts"><button class="btn" id="bDuckTest">${ducked?'Sprecher aus':'Sprecher testen (an)'}</button></div>
   </div></details>
   <details><summary>Diagnose</summary><div class="in"><p class="hint">Hier steht, warum ein Sound gestartet oder beendet wurde – die letzten 80 Ereignisse, neueste oben. Bricht ein Sound unerwartet ab, hier nachschauen oder mir den Text schicken.</p>
    <div class="diag"><div><b>Version</b> ${VER} · ${STANDALONE?'Home-Bildschirm-App':EMBED?'Claude-Vorschau':'Browser-Tab'} · Speicher dauerhaft: ${PERSIST===true?'ja':PERSIST===false?'nein':'?'}</div><div><b>Audio</b> ${ctx.state} · Modus: ${STREAM?'PC – lange Songs gestreamt':'alle Songs geladen (iPad-sicher)'} · Wiedergabe-Modus: ${navigator.audioSession?navigator.audioSession.type:'nicht verfügbar'} · Stumm-Schutz: ${silentEl&&!silentEl.paused?'aktiv':'aus'} · Speicher: ${Math.round(bufBytes/1048576)} von ${Math.round(BUDGET/1048576)} MB · Sofort-Start: ${HEADS.size} Songs (${Math.round(headBytes/1048576)} MB)</div>${LOG.length?LOG.slice().reverse().map(x=>`<div><b>${x.t.toLocaleTimeString('de-DE')}</b> ${esc(x.n)} – ${esc(x.ev)}</div>`).join(''):'<div>Noch keine Ereignisse.</div>'}</div>
@@ -1085,7 +1113,7 @@ $('#dPad').addEventListener('click',async e=>{const t=e.target.closest('button')
 $('#ovSet').addEventListener('click',e=>{if(e.target.id==='ovSet'){$('#ovSet').classList.remove('open');render()}});
 $('#dSet').addEventListener('input',e=>{const t=e.target,s=S.settings;
   if(t.type==='range')$('#'+t.id+'o').textContent=t.value+t.dataset.u;
-  if(t.id==='sFa')s.fadeAll=+t.value;if(t.id==='sXf')s.xfade=+t.value;if(t.id==='sGuard')s.guard=+t.value;if(t.id==='sNorm')s.norm=t.checked;if(t.id==='sDuck')s.duck=+t.value;if(t.id==='sCols')s.cols=+t.value;if(t.id==='sTap')s.tap=t.value;
+  if(t.id==='sFa')s.fadeAll=+t.value;if(t.id==='sXf')s.xfade=+t.value;if(t.id==='sGuard')s.guard=+t.value;if(t.id==='sNorm')s.norm=t.checked;if(t.id==='sDuck'){s.duck=+t.value;if(ducked)duckSet(duckLv(),.08)}if(t.id==='sDuckIn')s.duckIn=+t.value;if(t.id==='sDuckOut')s.duckOut=+t.value;if(t.id==='sCols')s.cols=+t.value;if(t.id==='sTap')s.tap=t.value;
   if(t.dataset.cn){const c=S.cats.find(x=>x.id===t.dataset.cn);c.name=t.value||'Kategorie'}save()});
 $('#dSet').addEventListener('change',e=>{if(e.target.id==='sTk'){S.settings.tk=e.target.checked;save();tkLoad()}if(e.target.id==='sTkT'){S.settings.tkTeam=e.target.value;TK.prev={};save();tkLoad()}if(e.target.id==='sTap'){S.settings.tap=e.target.value;save()}if(e.target.id==='sDm'){S.settings.duckMode=e.target.value;duck(false);save()}if(e.target.id==='sNorm'){S.settings.norm=e.target.checked;save()}});
 $('#dSet').addEventListener('click',e=>{const sm=e.target.closest('summary');if(sm){e.preventDefault();const d=sm.parentElement;d.open=!d.open}},true);
@@ -1099,6 +1127,7 @@ $('#dSet').addEventListener('click',async e=>{const t=e.target.closest('button')
     S.cats=S.cats.filter(x=>x.id!==d.cx);S.pads.forEach(p=>{if(p.catId===d.cx)p.catId=S.cats[0].id});if(S.settings.tab===d.cx)S.settings.tab='all';renderCats()}
   if(t.id==='lgPick'){$('#logoIn').click();return}
   if(t.id==='lgDel'){await del('logo');showLogo(null);openSet();return}
+  if(t.id==='bDuckTest'){unlock();duck(!ducked);t.textContent=ducked?'Sprecher aus':'Sprecher testen (an)';return}
   if(t.id==='bDiagClr'){LOG.length=0;openSet();toast('Protokoll geleert');return}
   if(t.id==='bDiag'){const txt='Hallen-DJ '+VER+' · '+(STANDALONE?'Home-Bildschirm':EMBED?'Vorschau':'Browser')+' · dauerhaft: '+PERSIST+'\n'+LOG.map(x=>x.t.toLocaleTimeString('de-DE')+' '+x.n+' – '+x.ev).join('\n')+'\nAudio: '+ctx.state+' · Mixer: '+(S.settings.mixer?'an':'aus')+' · Antippen: '+S.settings.tap+' · '+navigator.userAgent;try{await navigator.clipboard.writeText(txt);toast('Protokoll kopiert')}catch(e){toast('Kopieren nicht möglich')}return}
   if(t.id==='bExpL')exportLight();
@@ -1108,9 +1137,9 @@ $('#dSet').addEventListener('click',async e=>{const t=e.target.closest('button')
   save()});
 $('#bakIn').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)importBak(f)});
 let nbuf='',nbt;
-document.addEventListener('keyup',e=>{if((e.key==='m'||e.key==='M')&&S.settings.duckMode!=='toggle')duck(false)});
+document.addEventListener('keyup',e=>{if((e.key==='m'||e.key==='M')&&S.settings.duckMode==='hold')duck(false)});
 document.addEventListener('keydown',e=>{if(e.target.matches('input,select')||document.querySelector('.ov.open'))return;
-  if(e.key==='m'||e.key==='M'){if(e.repeat)return;unlock();if(S.settings.duckMode==='toggle')duck(!ducked);else duck(true);return}
+  if(e.key==='m'||e.key==='M'){if(e.repeat)return;unlock();if(S.settings.duckMode!=='hold')duck(!ducked);else duck(true);return}
   const tc=S.cats.find(c=>c.id===S.settings.tab);
   if(tc&&tc.players&&/^[0-9]$/.test(e.key)){nbuf=(nbuf+e.key).slice(-3);const nb=$('#numbuf');nb.textContent='#'+nbuf;nb.classList.add('show');clearTimeout(nbt);
     nbt=setTimeout(()=>{nb.classList.remove('show');const p=S.pads.find(x=>x.catId===tc.id&&String(parseInt(x.nr))===String(parseInt(nbuf)));nbuf='';if(p)tapPad(p.id);else toast('Keine Nummer '+nb.textContent)},650);return}
@@ -1225,8 +1254,11 @@ $('#bSide').onclick=()=>{S.settings.slim=!S.settings.slim;save();applySide()};
 const menu=$('#menu');function closeMenu(){menu.hidden=true;$('#bMenu').setAttribute('aria-expanded','false')}
 $('#bMenu').onclick=e=>{e.stopPropagation();menu.hidden=!menu.hidden;$('#bMenu').setAttribute('aria-expanded',String(!menu.hidden))};
 menu.addEventListener('click',()=>setTimeout(closeMenu,0));document.addEventListener('pointerdown',e=>{if(!e.target.closest('.menuw'))closeMenu()});
-$('#bMic').addEventListener('pointerdown',e=>{e.preventDefault();unlock();try{e.target.setPointerCapture(e.pointerId)}catch(x){}if(S.settings.duckMode==='toggle')duck(!ducked);else duck(true)});
-['pointerup','pointercancel','lostpointercapture'].forEach(n=>$('#bMic').addEventListener(n,()=>{if(S.settings.duckMode!=='toggle')duck(false)}));
+/* Sprecher: reagiert sofort beim Berühren. touch-action:none verhindert, dass iOS das Halten als Scroll-/Lupen-Geste abbricht. */
+let micPid=null;
+$('#bMic').addEventListener('pointerdown',e=>{e.preventDefault();unlock();micPid=e.pointerId;try{e.currentTarget.setPointerCapture(e.pointerId)}catch(x){}if(S.settings.duckMode!=='hold')duck(!ducked);else duck(true)});
+['pointerup','pointercancel'].forEach(n=>$('#bMic').addEventListener(n,e=>{if(e.pointerId!==micPid)return;micPid=null;if(S.settings.duckMode==='hold')duck(false)}));
+$('#bMic').addEventListener('click',e=>e.preventDefault());
 $('#bMic').addEventListener('contextmenu',e=>e.preventDefault());
 function showMixer(){S.settings.mixer=false} /* Mixer entfernt */
 $('#dirIn').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';stageFiles(fs)});
