@@ -406,6 +406,20 @@ input[type=range]{accent-color:#a78bfa}
   .side .tab,.wrap.slim .side .tab{background:rgba(255,255,255,.07)}
   .pad{border-radius:13px}.sec,.top,.tbar{border-radius:16px}}
 @media(prefers-reduced-transparency:reduce){.top,.side,.sec,.tbar,.menu,.dlg{background:#1a1f30;-webkit-backdrop-filter:none;backdrop-filter:none}}
+
+/* Bedienung rechts (Rechtshänder): Jetzt-läuft links, Master + Sprecher + Ausblenden + STOP rechts. Master-Regler groß. */
+.tbar .master{width:380px;padding:0 6px 0 10px;gap:12px}
+.tbar .master label{font:800 11px Manrope;letter-spacing:2px;color:var(--mute)}
+.tbar .master output{font:800 18px Manrope;width:40px}
+#mv{-webkit-appearance:none;appearance:none;height:56px;background:transparent;--p:90%;touch-action:none;cursor:pointer}
+#mv::-webkit-slider-runnable-track{height:14px;border-radius:99px;background:linear-gradient(90deg,#c4b5fd,#a78bfa var(--p),rgba(255,255,255,.14) var(--p));box-shadow:inset 0 1px 2px rgba(0,0,0,.35)}
+#mv::-webkit-slider-thumb{-webkit-appearance:none;width:38px;height:38px;margin-top:-12px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#e9e5ff);border:1px solid rgba(255,255,255,.7);box-shadow:0 4px 14px rgba(0,0,0,.45),0 0 0 4px rgba(167,139,250,.25)}
+#mv::-moz-range-track{height:14px;border-radius:99px;background:rgba(255,255,255,.14)}
+#mv::-moz-range-progress{height:14px;border-radius:99px;background:#a78bfa}
+#mv::-moz-range-thumb{width:38px;height:38px;border-radius:50%;background:#fff;border:0;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+.tbar .bb.stop{min-width:130px}
+@media(max-width:1000px){.tbar .master{width:220px}}
+@media(min-width:641px) and (max-width:860px){.tbar .master{order:4;flex:1 1 100%;width:auto}.tbar #now{order:6}}
 </style>
 </head>
 <body>
@@ -430,11 +444,11 @@ input[type=range]{accent-color:#a78bfa}
   <main id="main"></main>
 </div>
 <footer class="tbar">
-  <button class="bb stop" id="bStop">Stop</button>
-  <button class="bb fade" id="bFade">Ausblenden</button>
-  <button class="bb mic" id="bMic">Sprecher</button>
   <div id="now"></div>
   <div class="master"><label for="mv">MASTER</label><input id="mv" type="range" min="0" max="100" value="90"><output id="mvo">90</output></div>
+  <button class="bb mic" id="bMic">Sprecher</button>
+  <button class="bb fade" id="bFade">Ausblenden</button>
+  <button class="bb stop" id="bStop">Stop</button>
 </footer>
 
 <div class="ov" id="ovPad"><div class="dlg" id="dPad"></div></div>
@@ -458,7 +472,7 @@ input[type=range]{accent-color:#a78bfa}
 {
 const COLORS=['#14b8a6','#0d9488','#22c55e','#10b981','#84cc16','#eab308','#f97316','#ef4444','#ec4899','#a855f7','#6366f1','#3b82f6','#0ea5e9','#64748b'];
 function hue(hex,d){let r=parseInt(hex.slice(1,3),16)/255,g=parseInt(hex.slice(3,5),16)/255,b=parseInt(hex.slice(5,7),16)/255;const mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2;let H=0,s=0;if(mx!==mn){const e=mx-mn;s=l>.5?e/(2-mx-mn):e/(mx+mn);H=mx===r?(g-b)/e+(g<b?6:0):mx===g?(b-r)/e+2:(r-g)/e+4;H*=60}H=(H+d+360)%360;const f=n=>{const k=(n+H/30)%12,a=s*Math.min(l,1-l);return Math.round((l-a*Math.max(-1,Math.min(k-3,9-k,1)))*255).toString(16).padStart(2,'0')};return '#'+f(0)+f(8)+f(4)}
-const VER='2026-12-08b';
+const VER='2026-12-08c';
 const uid=()=>Math.random().toString(36).slice(2,10);
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -495,16 +509,18 @@ const save=()=>put('state',S).catch(()=>{});
    Lange Songs laufen gestreamt über ein Audio-Element = kaum Speicherbedarf, kein Absturz bei vielen Songs. */
 const AC=window.AudioContext||window.webkitAudioContext;
 /* iPhone/iPad: Wiedergabe-Modus VOR dem Audio-Kontext setzen – sonst schaltet der Stumm-Schalter den Ton ab */
-let ctx,master,duckG,lim,DK,ctxN=0;
+let ctx,bus,master,duckG,lim,DK,ctxN=0;
 /* Audio-Kette (neu) aufbauen. Wird beim Start einmal aufgerufen – und erneut, wenn iOS die Audio-Ausgabe nach einer Pause „einschlafen“ lässt
    (Zeit steht, kein Ton, Kachel blinkt nur). Ein neu aufgebauter Kontext innerhalb einer Berührung läuft sofort wieder. */
 function buildCtx(){ctxN++;
   try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
   ctx=new AC({latencyHint:'interactive'});
-  master=ctx.createGain();duckG=ctx.createGain();lim=ctx.createDynamicsCompressor();
+  bus=ctx.createGain();master=ctx.createGain();duckG=ctx.createGain();lim=ctx.createDynamicsCompressor();
   try{lim.threshold.value=-1.5;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=.002;lim.release.value=.15}catch(e){}
-  master.connect(duckG);duckG.connect(lim);lim.connect(ctx.destination);
-  DK={A:ctx.createGain(),B:ctx.createGain()};DK.A.connect(master);DK.B.connect(master);
+  /* Reihenfolge: Pads → Summe → Limiter → Sprecher-Absenkung → Master → Ausgang.
+     Früher saß der Master VOR dem Limiter: laute Songs wurden dann nur weniger stark begrenzt, statt leiser zu werden – hörbar erst unter ~20 %. */
+  bus.connect(lim);lim.connect(duckG);duckG.connect(master);master.connect(ctx.destination);
+  DK={A:ctx.createGain(),B:ctx.createGain()};DK.A.connect(bus);DK.B.connect(bus);
   master.gain.value=vol(S.settings.master);
   /* unhörbarer Dauerton (Wert 0) hält die Audio-Ausgabe wach, auch wenn minutenlang nichts gespielt wird */
   try{const k=ctx.createConstantSource();k.offset.value=0;const kg=ctx.createGain();kg.gain.value=0;k.connect(kg);kg.connect(ctx.destination);k.start()}catch(e){}
@@ -542,6 +558,7 @@ function setX(v,fromSlider){MX.x=Math.min(1,Math.max(0,v));const a=Math.cos(MX.x
   const t=document.getElementById('xfv');if(t)t.textContent=`A ${Math.round(a*a*100)} · B ${Math.round(b*b*100)}`;updDecks()}
 const deckLive=d=>{const id=MX.deck[d];return id&&playing.has(id)&&!playing.get(id).fading};
 function autoDeck(){if(MX.target)return MX.target;const loud=MX.x<=.5?'A':'B',quiet=loud==='A'?'B':'A';return deckLive(loud)?quiet:loud}
+/* Lautstärke-Kurve wie ein Mischpult-Fader: 100 % = 0 dB, 70 % ≈ −6 dB, 50 % ≈ −12 dB, 30 % ≈ −21 dB, 10 % ≈ −40 dB, 0 = aus */
 const vol=v=>Math.pow(Math.max(0,v)/100,2);
 buildCtx();
 
@@ -1016,7 +1033,8 @@ async function resetAll(){stopAll();duck(false);
 
 /* ---------- Ereignisse ---------- */
 ['pointerdown','touchend','click','keydown'].forEach(ev=>document.addEventListener(ev,unlock,{passive:true,capture:true}));
-$('#mv').addEventListener('input',e=>{const v=+e.target.value;S.settings.master=v;$('#mvo').textContent=v;master.gain.setTargetAtTime(vol(v),ctx.currentTime,.03)});
+const mvFill=v=>$('#mv').style.setProperty('--p',v+'%');
+$('#mv').addEventListener('input',e=>{const v=+e.target.value;S.settings.master=v;$('#mvo').textContent=v;mvFill(v);master.gain.setTargetAtTime(vol(v),ctx.currentTime,.03)});
 $('#mv').addEventListener('change',save);
 $('#bFade').onclick=fadeAll;$('#bStop').onclick=stopAll;
 $('#bEdit').onclick=()=>{editMode=!editMode;render()};
@@ -1390,7 +1408,7 @@ try{if('serviceWorker' in navigator&&location.protocol==='https:'&&window.top===
     S.cats.forEach(c=>{if(M3[c.color])c.color=M3[c.color]});S.pads.forEach(p=>{if(M3[p.color])p.color=M3[p.color]});if(S.settings.cols===4)S.settings.cols=5;save()}S.pads.forEach(p=>{if(MIG[p.color])p.color=MIG[p.color]});
   try{if(navigator.storage&&navigator.storage.persist){PERSIST=await navigator.storage.persisted();if(!PERSIST)PERSIST=await navigator.storage.persist()}}catch(e){}
   if(IOS&&!STANDALONE&&!EMBED&&!S.settings.hsHint){S.settings.hsHint=1;save();setTimeout(()=>toast('Tipp: Über Teilen → „Zum Home-Bildschirm“ installieren – dann löscht Safari die Songs nie'),2500)}
-  $('#mv').value=S.settings.master;$('#mvo').textContent=S.settings.master;master.gain.value=vol(S.settings.master);
+  $('#mv').value=S.settings.master;$('#mvo').textContent=S.settings.master;mvFill(S.settings.master);master.gain.value=vol(S.settings.master);
   try{const lg=await get('logo');if(lg)showLogo(lg)}catch(e){}
   showMixer();applySide();tkLoad();checkMissing().then(s=>{if(s.size)render()});
   render();renderNow();
