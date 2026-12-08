@@ -441,6 +441,17 @@ body{background:
 .btn,.menub,.sidetg,.ib,.seg button{background:rgba(255,255,255,.06)}
 
 #bMic{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+
+/* Suchfeld oben im Board – bleibt beim Scrollen stehen */
+.srch{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:0 14px;height:48px;border-radius:16px;background:rgba(16,20,34,.72);border:1px solid var(--line);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);color:var(--mute);flex:none}
+.srch:focus-within{border-color:rgba(167,139,250,.6);box-shadow:0 0 0 3px rgba(167,139,250,.18);color:#fff}
+.srch input{flex:1;min-width:0;height:100%;background:none;border:0;outline:0;color:#fff;font:600 16px Manrope;-webkit-appearance:none;appearance:none}
+.srch input::placeholder{color:#7d869c}
+.srch input::-webkit-search-cancel-button{display:none}
+.srch button{width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:13px;flex:none}
+#board{display:flex;flex-direction:column;gap:12px}
+.srchinfo{font:700 12px Manrope;letter-spacing:1.5px;text-transform:uppercase;color:var(--mute);padding:2px 6px}
+@media(max-width:640px){.srch{height:44px;border-radius:14px}#board{gap:8px}}
 </style>
 </head>
 <body>
@@ -462,7 +473,7 @@ body{background:
     <nav class="tabs" id="tabs"></nav>
     <button class="sidetg" id="bSide" aria-label="Kategorien ein- oder ausklappen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 6l-6 6 6 6"/></svg></button>
   </aside>
-  <main id="main"></main>
+  <main id="main"><div class="srch" id="srchBar"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="srch" type="search" placeholder="Song suchen – in allen Kategorien" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><button id="srchX" aria-label="Suche leeren" hidden>✕</button></div><div id="board"></div></main>
 </div>
 <footer class="tbar">
   <div id="now"></div>
@@ -493,7 +504,7 @@ body{background:
 {
 const COLORS=['#14b8a6','#0d9488','#22c55e','#10b981','#84cc16','#eab308','#f97316','#ef4444','#ec4899','#a855f7','#6366f1','#3b82f6','#0ea5e9','#64748b'];
 function hue(hex,d){let r=parseInt(hex.slice(1,3),16)/255,g=parseInt(hex.slice(3,5),16)/255,b=parseInt(hex.slice(5,7),16)/255;const mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2;let H=0,s=0;if(mx!==mn){const e=mx-mn;s=l>.5?e/(2-mx-mn):e/(mx+mn);H=mx===r?(g-b)/e+(g<b?6:0):mx===g?(b-r)/e+2:(r-g)/e+4;H*=60}H=(H+d+360)%360;const f=n=>{const k=(n+H/30)%12,a=s*Math.min(l,1-l);return Math.round((l-a*Math.max(-1,Math.min(k-3,9-k,1)))*255).toString(16).padStart(2,'0')};return '#'+f(0)+f(8)+f(4)}
-const VER='2026-12-08f';
+const VER='2026-12-08g';
 const uid=()=>Math.random().toString(36).slice(2,10);
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -807,20 +818,27 @@ function padHtml(p,i){
   return `<button class="pad ${empty?'empty':''} ${ld?'ld':''}" style="--c:${colorOf(p)}" data-pad="${p.id}">${grip}${editMode?'':k}<span class="off">${offTxt()}</span><div class="fill"></div><div class="nm">${esc(p.name)}</div><div class="meta">${tm}<span>${p.loop?'Loop · ':''}${p.fadeOut?'Fade '+p.fadeOut+'s':''}</span></div></button>`
 }
 const addHtml=(cid,pl)=>`<button class="pad add" data-add="${cid}">${pl?'+ Spieler-Song':'+ Sound hinzufügen'}</button>`;
+let SQ='';
+const normQ=v=>String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ß/g,'ss').trim();
+/* Treffer, wenn ALLE eingegebenen Wörter vorkommen – im Song-Namen, der Rückennummer oder im Dateinamen */
+function padMatch(p,c,q){const hay=normQ([p.name,p.nr?'#'+p.nr+' '+p.nr:'',(o=>o&&typeof o==='object'?o.name:o)(S.libNames&&S.libNames[p.soundId])||''].join(' '));return q.split(/\s+/).every(w=>hay.includes(w))}
 const padsOf=c=>{const ps=S.pads.filter(p=>p.catId===c.id);return c.players?ps.slice().sort((a,b)=>(parseInt(a.nr)||999)-(parseInt(b.nr)||999)):ps};
 const padEls=new Map();
 function render(){
   tabSig='';renderTabs();document.body.classList.toggle('editing',editMode);$('#bEdit').classList.toggle('on',editMode);
-  const t=S.settings.tab,m=$('#main');m.style.setProperty('--cols',S.settings.cols);
-  const cats=t==='all'?S.cats:S.cats.filter(c=>c.id===t);
+  const t=S.settings.tab,m=$('#board');$('#main').style.setProperty('--cols',S.settings.cols);
+  /* Suche: läuft immer über ALLE Kategorien, egal welcher Reiter gewählt ist */
+  const q=normQ(SQ),cats=q?S.cats:t==='all'?S.cats:S.cats.filter(c=>c.id===t);
   padEls.clear();
   if(!cats.length){m.innerHTML='<div class="empty-st">Keine Kategorie vorhanden – lege eine in den Einstellungen an.</div>';return}
   let n=0;
   const banner=MISSING.size?`<div class="miss"><div><b>${MISSING.size} ${MISSING.size===1?'Song fehlt':'Songs fehlen'}</b><span>Wähle deinen Musik-Ordner – die Songs werden per Dateiname wieder an ihren Platz gesetzt.</span></div><button class="btn pri" id="rlDir">Ordner wählen</button><button class="btn" id="rlFiles">Dateien wählen</button></div>`:'';
   const eb=editMode?`<div class="editbar"><div><b>Bearbeiten</b><span>Antippen = ändern · gedrückt halten oder am Griff ☰ ziehen = verschieben (auch auf die Kategorien links)</span></div><button class="btn pri" id="bEditDone">Fertig</button></div>`:'';
-  m.innerHTML=eb+banner+cats.map(c=>{const ps=padsOf(c);
-    const show=t!=='all'||ps.length||editMode;if(!show)return'';
+  let hits=0;
+  const html=cats.map(c=>{let ps=padsOf(c);if(q){ps=ps.filter(p=>padMatch(p,c,q));hits+=ps.length}
+    const show=q?ps.length:(t!=='all'||ps.length||editMode);if(!show)return'';
     return `<section class="sec" data-cat="${c.id}"><h2 style="--c:${c.color};--c2:${hue(c.color,c.players?-35:38)}"><span>${esc(c.name)}</span><small>${ps.length} ${c.players?'Spieler':ps.length===1?'Sound':'Sounds'}</small></h2><div class="grid ${c.players?'plg':''}" style="--cols:${c.players?Math.min(9,S.settings.cols+2):S.settings.cols}">${ps.map(p=>padHtml(p,t==='all'?99:n++)).join('')}${(editMode||!ps.length)?addHtml(c.id,c.players):''}</div></section>`}).join('')||'<div class="empty-st">Noch keine Sounds. Tippe auf „Import“ oder „Bearbeiten“.</div>';
+  m.innerHTML=q?(hits?`<div class="srchinfo">${hits} ${hits===1?'Treffer':'Treffer'} für „${esc(SQ.trim())}“</div>`+html:`<div class="empty-st">Kein Song gefunden für „${esc(SQ.trim())}“</div>`):eb+banner+html;
   m.querySelectorAll('.pad[data-pad]').forEach(el=>padEls.set(el.dataset.pad,{el,fill:el.querySelector('.fill'),tm:el.querySelector('.tm')}));
   painted.clear();paint()
 }
@@ -1054,6 +1072,11 @@ async function preloadAll(){/* kurze Clips zuerst, lange Songs nur solange Platz
     PRE.n++;renderNow()}
   PRE.total=0;renderNow();if(PRE.bad)toast(PRE.bad+(PRE.bad>1?' Songs':' Song')+' ließen sich nicht vorladen – Details unter Einstellungen › Diagnose')}
 const PRE={n:0,total:0,bad:0};
+{const inp=$('#srch'),x=$('#srchX');let tm=0;
+  const go=()=>{SQ=inp.value;x.hidden=!SQ;$('#main').classList.toggle('searching',!!SQ.trim());render();$('#main').scrollTop=0};
+  inp.addEventListener('input',()=>{clearTimeout(tm);tm=setTimeout(go,90)});
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();inp.blur()}if(e.key==='Escape'){inp.value='';go();inp.blur()}});
+  x.addEventListener('click',()=>{inp.value='';go();inp.blur()});}
 async function resetAll(){stopAll();duck(false);
   for(const sid of [...SND.keys()])drop(sid);
   try{if(db)await tx('readwrite',s=>s.clear());else mem.clear()}catch(e){}
